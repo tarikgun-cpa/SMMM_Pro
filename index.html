@@ -1826,8 +1826,46 @@
                         </table>
                     </div>
                 </div>
-                <div class="modal-footer">
+                <div class="modal-footer" style="display:flex; justify-content:space-between; align-items:center; flex-wrap:wrap; gap:10px;">
+                    <button class="action-btn" style="background:#059669; color:white; margin:0; font-size:12px;" onclick="gecmisVadeleriTopluKapat(aktifPaketVkn)" title="Vadesi bugünden önce olan tüm açık tahakkukları vadesinde ödenmiş sayar"><i class="fas fa-check-double"></i> Geçmiş Vadelerin Tümünü Vadesinde Ödendi Yap</button>
                     <button class="action-btn btn-secondary" onclick="modalKapat('yapPaketYonetimModal')" style="margin:0;">Pencereyi Kapat</button>
+                </div>
+            </div>
+        </div>
+
+        <!-- YENİ: VADESİNDE VEYA TARİH SEÇEREK ÖDEME ONAY MODALI -->
+        <div id="odemeOnayModal" class="modal-overlay" style="z-index: 1050;">
+            <div class="modal-box modal-box-sm" style="max-width: 460px;">
+                <div class="modal-header" style="background:#0f172a;">
+                    <h3 style="font-size:15px; margin:0; color:white !important;"><i class="fas fa-calendar-check" style="color:#10b981;"></i> Tahakkuk / Taksit Ödeme Girişi</h3>
+                    <button class="modal-close" onclick="modalKapat('odemeOnayModal')">X</button>
+                </div>
+                <div class="modal-body" style="padding:20px; background:#ffffff;">
+                    <div id="odmOnayBaslik" style="font-weight:700; color:#1e293b; font-size:14px; margin-bottom:4px;">Vergi / SGK Borcu</div>
+                    <div style="font-size:12px; color:#64748b; margin-bottom:15px; padding-bottom:10px; border-bottom:1px dashed #e2e8f0;">
+                        Yasal Vade: <b id="odmOnayVadeYazi" style="color:#0f172a;">-</b> &nbsp;|&nbsp; Anapara: <b id="odmOnayAnaparaYazi" style="color:#0f172a;">0,00 ₺</b>
+                    </div>
+
+                    <!-- SEÇENEK 1: VADESİNDE ÖDENDİ (SIFIR FAİZ) -->
+                    <button type="button" onclick="odemeOnayIsle(true)" style="width:100%; background:#10b981; color:white; border:none; padding:12px 15px; border-radius:8px; font-size:13.5px; font-weight:700; cursor:pointer; display:flex; align-items:center; justify-content:center; gap:8px; box-shadow:0 4px 10px rgba(16,185,129,0.2); margin-bottom:15px;">
+                        <i class="fas fa-check-circle" style="font-size:16px;"></i> Vadesinde Ödendi (Gecikme Faizi Yok)
+                    </button>
+
+                    <div style="text-align:center; font-size:11px; color:#94a3b8; font-weight:700; text-transform:uppercase; margin-bottom:12px;">— VEYA ÖDEME TARİHİ SEÇİN —</div>
+
+                    <!-- SEÇENEK 2: ÖDEME TARİHİNE GÖRE HESAPLA -->
+                    <div style="background:#f8fafc; border:1px solid #e2e8f0; border-radius:8px; padding:14px;">
+                        <label style="font-size:12px; font-weight:600; color:#334155; display:block; margin-bottom:6px;">Gerçekleşen Ödeme Tarihi:</label>
+                        <input type="date" id="odmGercekTarihInput" class="search-bar" style="width:100%; margin-bottom:10px;" onchange="odemeOnayCanliFaizHesapla()">
+                        
+                        <div id="odmCanliFaizKutu" style="padding:10px; border-radius:6px; background:#f0fdf4; border:1px solid #bbf7d0; font-size:12px; color:#166534; margin-bottom:12px;">
+                            Vadesinde ödeme seçildi. Gecikme faizi: <b>0,00 ₺</b>
+                        </div>
+
+                        <button type="button" onclick="odemeOnayIsle(false)" style="width:100%; background:#0f172a; color:white; border:none; padding:10px; border-radius:8px; font-size:13px; font-weight:600; cursor:pointer;">
+                            <i class="fas fa-save"></i> Seçili Tarihle Ödemeyi Kaydet
+                        </button>
+                    </div>
                 </div>
             </div>
         </div>
@@ -2772,7 +2810,10 @@
         }
 
         function parseTR(tarih) { 
-            let p = tarih.split("-"); return `${p[2]}.${p[1]}.${p[0]}`; 
+            if (!tarih || typeof tarih !== "string") return "-";
+            if (tarih.includes(".")) return tarih;
+            let p = tarih.split("-"); 
+            return p.length === 3 ? `${p[2]}.${p[1]}.${p[0]}` : tarih; 
         }
 
         // --- PROGRAM MANTIĞI VE VERİ YÖNETİMİ ---
@@ -6824,7 +6865,7 @@
         
 
         // Eski tahakkuk silme fonksiyonları yeni senkronize odemeTahakkukSil motoruyla birleştirildi.
-        
+
         // --- ŞİRKET KURULUŞ & KOTO ASİSTAN MOTORU ---
         let kurulusVeritabani = JSON.parse(localStorage.getItem('kurulusVeritabani')) || {};
 
@@ -7576,11 +7617,22 @@
                     if (!yapilandirmaVeritabani[vkn]) yapilandirmaVeritabani[vkn] = [];
 
                     tahakkukListesi.forEach(thk => {
-                        // Eski kayıt formatlarını yeni formata otomatik uyarla
+                        // Eski kayıt formatlarını ve eski "ödendi" işaretlerini eksiksiz kurtar
                         if (!thk.id && thk.ts) { thk.id = "THK_" + thk.ts; degisiklikVar = true; }
                         if (!thk.id) { thk.id = "THK_" + Date.now() + Math.floor(Math.random()*1000); degisiklikVar = true; }
                         if (!thk.turAd && thk.tur) { thk.turAd = thk.tur; degisiklikVar = true; }
                         if (thk.fisNo === undefined && thk.no !== undefined) { thk.fisNo = thk.no; degisiklikVar = true; }
+                        
+                        // Eski kayıtlarda durum==="Ödendi" veya odendiMi===true kullanılmışsa tanı:
+                        if (thk.odendi === undefined) {
+                            if (thk.durum === "Ödendi" || thk.durum === true || thk.odendiMi === true || thk.isPaid === true) {
+                                thk.odendi = true;
+                                thk.odemeTarihi = thk.odemeTarihi || thk.vade;
+                            } else {
+                                thk.odendi = false;
+                            }
+                            degisiklikVar = true;
+                        }
 
                         if (!thk.tutar || thk.tutar <= 0) return;
 
@@ -7605,13 +7657,27 @@
                                     no: 1,
                                     vade: thk.vade,
                                     tutar: parseFloat(thk.tutar),
-                                    odendi: !!thk.odendi
+                                    odendi: !!thk.odendi,
+                                    odemeTarihi: thk.odemeTarihi || null,
+                                    odenenFaiz: thk.odenenFaiz || 0
                                 }]
                             });
                             degisiklikVar = true;
                         } else {
-                            // Tutar, vade veya ödeme durumu güncellenmişse eşitle
                             let t = mevcutBorc.taksitler[0];
+                            // İki taraftan herhangi birinde ödendi işaretlenmişse diğerini de koru ve eşitle
+                            if (thk.odendi && !t.odendi) {
+                                t.odendi = true;
+                                t.odemeTarihi = thk.odemeTarihi || t.vade;
+                                t.odenenFaiz = thk.odenenFaiz || 0;
+                                degisiklikVar = true;
+                            } else if (t.odendi && !thk.odendi) {
+                                thk.odendi = true;
+                                thk.odemeTarihi = t.odemeTarihi || thk.vade;
+                                thk.odenenFaiz = t.odenenFaiz || 0;
+                                degisiklikVar = true;
+                            }
+
                             if (t.tutar !== parseFloat(thk.tutar) || t.vade !== thk.vade || mevcutBorc.aciklama !== aciklamaMetni) {
                                 t.tutar = parseFloat(thk.tutar);
                                 t.vade = thk.vade;
@@ -7654,7 +7720,9 @@
                         fisNo: muhNo,
                         tutar: muhTutar,
                         vade: muhVade,
-                        odendi: false
+                        odendi: false,
+                        odemeTarihi: null,
+                        odenenFaiz: 0
                     });
                 }
 
@@ -7672,7 +7740,9 @@
                             fisNo: sgkNo,
                             tutar: sgkTutar,
                             vade: sgkVade,
-                            odendi: false
+                            odendi: false,
+                            odemeTarihi: null,
+                            odenenFaiz: 0
                         });
                     }
                 });
@@ -7690,20 +7760,146 @@
                         fisNo: stNo,
                         tutar: stTutar,
                         vade: stVade,
-                        odendi: false
+                        odendi: false,
+                        odemeTarihi: null,
+                        odenenFaiz: 0
                     });
                 }
             }
 
             localStorage.setItem('odemeVeritabani', JSON.stringify(odemeVeritabani));
-            tumVergileriYapilandirmayaSenkronizeEt(); // Otomatik Yapılandırma/Kamu Borçlarına Aktar!
+            tumVergileriYapilandirmayaSenkronizeEt();
             modalKapat('tahakkukGirisModal');
             if (typeof odemeleriListele === "function") odemeleriListele();
             if (typeof yapilandirmaListele === "function") yapilandirmaListele();
             if (typeof masterDashboardCiz === "function") masterDashboardCiz();
         }
 
-        // Vergi Ödemeleri Paneli (GİB Faiz Hesaplamalı ve Yapılandırma Senkronlu)
+        // =========================================================================
+        // VADESİNDE VEYA TARİH SEÇEREK AKILLI ÖDEME ONAY SİSTEMİ
+        // =========================================================================
+        let aktifOdemeHedef = null; // { kaynakEkran: 'vergi'|'yapilandirma', donem, vkn, thkId, borcId, tIndex, vade, tutar, baslik }
+
+        function odemeOnayPenceresiAc(hedefObj) {
+            aktifOdemeHedef = hedefObj;
+            document.getElementById("odmOnayBaslik").textContent = hedefObj.baslik;
+            document.getElementById("odmOnayVadeYazi").textContent = hedefObj.vade ? parseTR(hedefObj.vade) : "-";
+            document.getElementById("odmOnayAnaparaYazi").textContent = formatMoney(hedefObj.tutar) + " ₺";
+
+            let bugunStr = new Date().toISOString().split('T')[0];
+            document.getElementById("odmGercekTarihInput").value = bugunStr;
+            odemeOnayCanliFaizHesapla();
+            modalAc('odemeOnayModal');
+        }
+
+        function odemeOnayCanliFaizHesapla() {
+            if (!aktifOdemeHedef) return;
+            let seciliTarih = document.getElementById("odmGercekTarihInput").value;
+            let kutu = document.getElementById("odmCanliFaizKutu");
+
+            if (!seciliTarih || !aktifOdemeHedef.vade || seciliTarih <= aktifOdemeHedef.vade) {
+                kutu.style.background = "#f0fdf4";
+                kutu.style.borderColor = "#bbf7d0";
+                kutu.style.color = "#166534";
+                kutu.innerHTML = `<i class="fas fa-check-circle"></i> Vadesinde veya vadesinden önce ödendi.<br>Gecikme Zammı: <b>0,00 ₺</b> | Toplam Ödenen: <b>${formatMoney(aktifOdemeHedef.tutar)} ₺</b>`;
+            } else {
+                let hesap = gibGecikmeZammiHesapla(aktifOdemeHedef.tutar, aktifOdemeHedef.vade, seciliTarih);
+                kutu.style.background = "#fef2f2";
+                kutu.style.borderColor = "#fecaca";
+                kutu.style.color = "#991b1b";
+                kutu.innerHTML = `<i class="fas fa-exclamation-circle"></i> Vadeden <b>${hesap.gun} gün sonra</b> ödendi (${hesap.oranMetni}).<br>Hesaplanan GİB Faizi: <b>+${formatMoney(hesap.faiz)} ₺</b><br>Faiz Dahil Toplam Ödenen: <b>${formatMoney(hesap.toplam)} ₺</b>`;
+            }
+        }
+
+        function odemeOnayIsle(vadesindeMi) {
+            if (!aktifOdemeHedef) return;
+            let odemeTarihi = vadesindeMi ? aktifOdemeHedef.vade : document.getElementById("odmGercekTarihInput").value;
+            if (!odemeTarihi) { alert("Lütfen geçerli bir ödeme tarihi seçin."); return; }
+
+            let odenenFaiz = 0;
+            if (!vadesindeMi && aktifOdemeHedef.vade && odemeTarihi > aktifOdemeHedef.vade) {
+                odenenFaiz = gibGecikmeZammiHesapla(aktifOdemeHedef.tutar, aktifOdemeHedef.vade, odemeTarihi).faiz;
+            }
+
+            let { vkn, donem, thkId, borcId, tIndex } = aktifOdemeHedef;
+
+            // 1. Vergi Ödemeleri Kaydını Güncelle (Varsa)
+            if (donem && thkId && odemeVeritabani[donem] && odemeVeritabani[donem][vkn]) {
+                let thk = odemeVeritabani[donem][vkn].find(x => x.id === thkId);
+                if (thk) {
+                    thk.odendi = true;
+                    thk.odemeTarihi = odemeTarihi;
+                    thk.odenenFaiz = odenenFaiz;
+                    localStorage.setItem('odemeVeritabani', JSON.stringify(odemeVeritabani));
+                }
+            }
+
+            // 2. Yapılandırma / Kamu Borcu Kaydını Güncelle (Varsa)
+            let hedefBorcId = borcId || ("THKSYNC_" + thkId);
+            if (yapilandirmaVeritabani[vkn]) {
+                let borc = yapilandirmaVeritabani[vkn].find(b => b.id === hedefBorcId);
+                let idx = (tIndex !== undefined && tIndex !== null) ? tIndex : 0;
+                if (borc && borc.taksitler[idx]) {
+                    borc.taksitler[idx].odendi = true;
+                    borc.taksitler[idx].odemeTarihi = odemeTarihi;
+                    borc.taksitler[idx].odenenFaiz = odenenFaiz;
+                    localStorage.setItem('yapilandirmaVeritabani', JSON.stringify(yapilandirmaVeritabani));
+
+                    // Eğer işlem Yapılandırma ekranından başlatıldıysa ve Vergi Ödemeleri kökenliyse orayı da güncelle
+                    if (borc.kaynak === "VergiOdemeleri" && borc.kaynakDonem && odemeVeritabani[borc.kaynakDonem] && odemeVeritabani[borc.kaynakDonem][vkn]) {
+                        let bagliThk = odemeVeritabani[borc.kaynakDonem][vkn].find(x => x.id === borc.kaynakThkId);
+                        if (bagliThk) {
+                            bagliThk.odendi = true;
+                            bagliThk.odemeTarihi = odemeTarihi;
+                            bagliThk.odenenFaiz = odenenFaiz;
+                            localStorage.setItem('odemeVeritabani', JSON.stringify(odemeVeritabani));
+                        }
+                    }
+                }
+            }
+
+            modalKapat('odemeOnayModal');
+            if (typeof odemeleriListele === "function") odemeleriListele();
+            if (typeof yapilandirmaListele === "function") yapilandirmaListele();
+            if (typeof masterDashboardCiz === "function") masterDashboardCiz();
+        }
+
+        // Geçmişte ödenmiş ama sistemde açık görünen tahakkukları tek tıkla vadesinde kapatma aracı
+        function gecmisVadeleriTopluKapat(vkn) {
+            if (!vkn || !yapilandirmaVeritabani[vkn]) return;
+            let bugunStr = new Date().toISOString().split('T')[0];
+            if (!confirm("Bu mükellefin vadesi bugünden önce olan TÜM açık tahakkuk ve taksitlerini 'Vadesinde Ödendi (Faizsiz)' olarak işaretlemek istiyor musunuz?")) return;
+
+            yapilandirmaVeritabani[vkn].forEach(borc => {
+                borc.taksitler.forEach(t => {
+                    if (!t.odendi && t.vade && t.vade < bugunStr) {
+                        t.odendi = true;
+                        t.odemeTarihi = t.vade;
+                        t.odenenFaiz = 0;
+
+                        if (borc.kaynak === "VergiOdemeleri" && borc.kaynakDonem && odemeVeritabani[borc.kaynakDonem] && odemeVeritabani[borc.kaynakDonem][vkn]) {
+                            let thk = odemeVeritabani[borc.kaynakDonem][vkn].find(x => x.id === borc.kaynakThkId);
+                            if (thk) {
+                                thk.odendi = true;
+                                thk.odemeTarihi = t.vade;
+                                thk.odenenFaiz = 0;
+                            }
+                        }
+                    }
+                });
+            });
+
+            localStorage.setItem('odemeVeritabani', JSON.stringify(odemeVeritabani));
+            localStorage.setItem('yapilandirmaVeritabani', JSON.stringify(yapilandirmaVeritabani));
+            yapilandirmaListele();
+            paketYonetimModalAc(vkn);
+            if (typeof odemeleriListele === "function") odemeleriListele();
+            if (typeof masterDashboardCiz === "function") masterDashboardCiz();
+        }
+
+        // =========================================================================
+        // AYLIK VERGİ ÖDEME MERKEZİ (WHATSAPP MESAJ ÖZELLİĞİ GERİ EKLENDİ!)
+        // =========================================================================
         function odemeleriListele() {
             tumVergileriYapilandirmayaSenkronizeEt();
             let donem = document.getElementById("odemePaneliDonem").value;
@@ -7728,50 +7924,98 @@
                 kayitVar = true;
 
                 let satirlarHtml = "";
-                let toplamAnapara = 0;
-                let toplamFaiz = 0;
+                let toplamKalanAnapara = 0;
+                let toplamIslenenFaiz = 0;
+                let genelTahakkukToplami = 0;
+
+                // WHATSAPP MESAJ ŞABLONU OLUŞTURUCU
+                let wpMetin = `*Sayın ${m.unvan} Yetkilisi,*\n\nFirmanızın *${donem}* dönemine ait Vergi ve SGK Tahakkuk / Ödeme bilgileri aşağıda bilginize sunulmuştur:\n\n`;
 
                 liste.forEach(item => {
-                    let faizHesap = !item.odendi ? gibGecikmeZammiHesapla(item.tutar, item.vade) : { faiz: 0, gun: 0, toplam: item.tutar };
+                    let tutarNum = parseFloat(item.tutar || 0);
+                    genelTahakkukToplami += tutarNum;
+
+                    let canliFaizHesap = !item.odendi ? gibGecikmeZammiHesapla(tutarNum, item.vade) : { faiz: item.odenenFaiz || 0, gun: 0, toplam: tutarNum + (item.odenenFaiz || 0) };
                     if (!item.odendi) {
-                        toplamAnapara += parseFloat(item.tutar || 0);
-                        toplamFaiz += faizHesap.faiz;
+                        toplamKalanAnapara += tutarNum;
+                        toplamIslenenFaiz += canliFaizHesap.faiz;
+                    }
+
+                    // WhatsApp satır eklemesi
+                    let durumSimge = item.odendi ? "✅ (Ödendi)" : "⏳ (Bekliyor)";
+                    wpMetin += `🔹 *${item.turAd}* ${durumSimge}\n`;
+                    if (item.fisNo) wpMetin += `   📄 Tahakkuk Fiş No: ${item.fisNo}\n`;
+                    wpMetin += `   📅 Son Ödeme: *${item.vade ? parseTR(item.vade) : '-'}*\n`;
+                    if (!item.odendi && canliFaizHesap.faiz > 0) {
+                        wpMetin += `   💰 Anapara: ${formatMoney(tutarNum)} TL + GİB Faizi: ${formatMoney(canliFaizHesap.faiz)} TL\n`;
+                        wpMetin += `   👉 *Güncel Ödenecek: ${formatMoney(canliFaizHesap.toplam)} TL*\n\n`;
+                    } else {
+                        wpMetin += `   💰 Tutar: *${formatMoney(tutarNum)} TL*\n\n`;
                     }
 
                     let btnBg = item.odendi ? "#10b981" : "#ef4444";
                     let btnTxt = item.odendi ? "Ödendi" : "Ödenmedi";
-                    let faizRozet = (!item.odendi && faizHesap.faiz > 0)
-                        ? `<div style="font-size:10.5px; color:#c0392b; background:#fee2e2; padding:3px 6px; border-radius:4px; margin-top:4px; font-weight:600;">
-                             <i class="fas fa-chart-line"></i> GİB Faizi (${faizHesap.gun} Gün): +${formatMoney(faizHesap.faiz)} ₺ <br>
-                             <b>Güncel Ödenecek: ${formatMoney(faizHesap.toplam)} ₺</b>
-                           </div>`
-                        : "";
+
+                    let altDetayRozet = "";
+                    if (!item.odendi && canliFaizHesap.faiz > 0) {
+                        altDetayRozet = `<div style="font-size:10.5px; color:#c0392b; background:#fee2e2; padding:3px 6px; border-radius:4px; margin-top:4px; font-weight:600;">
+                             <i class="fas fa-chart-line"></i> GİB Faizi (${canliFaizHesap.gun} Gün): +${formatMoney(canliFaizHesap.faiz)} ₺ | <b>Güncel: ${formatMoney(canliFaizHesap.toplam)} ₺</b>
+                           </div>`;
+                    } else if (item.odendi) {
+                        let odmTar = item.odemeTarihi ? parseTR(item.odemeTarihi) : (item.vade ? parseTR(item.vade) : "-");
+                        if (item.odenenFaiz && item.odenenFaiz > 0) {
+                            altDetayRozet = `<div style="font-size:10.5px; color:#b45309; background:#fef3c7; padding:3px 6px; border-radius:4px; margin-top:4px; font-weight:600;">
+                                 <i class="fas fa-clock"></i> Geç Ödendi (${odmTar}) | Ödenen Faiz: +${formatMoney(item.odenenFaiz)} ₺
+                               </div>`;
+                        } else {
+                            altDetayRozet = `<div style="font-size:10.5px; color:#15803d; background:#dcfce7; padding:2px 6px; border-radius:4px; margin-top:4px; font-weight:600;">
+                                 <i class="fas fa-check"></i> Vadesinde Ödendi (${odmTar})
+                               </div>`;
+                        }
+                    }
 
                     satirlarHtml += `
-                    <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border:1px solid #e2e8f0; border-left:3px solid ${btnBg}; border-radius:6px; margin-bottom:8px; background:${item.odendi ? '#f8fafc' : '#fff'}; opacity:${item.odendi ? '0.65' : '1'};">
-                        <div>
-                            <div style="font-weight:700; font-size:12px; color:#1e293b;">${item.turAd}</div>
-                            <div style="font-size:10.5px; color:#64748b;">Fiş No: ${item.fisNo || '-'} | Vade: <b>${parseTR(item.vade)}</b></div>
-                            ${faizRozet}
+                    <div style="display:flex; justify-content:space-between; align-items:center; padding:8px 10px; border:1px solid #e2e8f0; border-left:3px solid ${btnBg}; border-radius:6px; margin-bottom:8px; background:${item.odendi ? '#f8fafc' : '#fff'};">
+                        <div style="padding-right:8px;">
+                            <div style="font-weight:700; font-size:12px; color:#1e293b; text-decoration:${item.odendi ? 'line-through' : 'none'};">${item.turAd}</div>
+                            <div style="font-size:10.5px; color:#64748b;">Fiş No: ${item.fisNo || '-'} | Vade: <b>${item.vade ? parseTR(item.vade) : '-'}</b></div>
+                            ${altDetayRozet}
                         </div>
-                        <div style="text-align:right;">
-                            <div style="font-weight:800; font-size:13.5px; color:#0f172a; margin-bottom:4px;">${formatMoney(item.tutar)} ₺</div>
+                        <div style="text-align:right; white-space:nowrap;">
+                            <div style="font-weight:800; font-size:13.5px; color:#0f172a; margin-bottom:4px;">${formatMoney(tutarNum)} ₺</div>
                             <div style="display:flex; gap:4px; justify-content:flex-end;">
-                                <button onclick="odemeDurumDegistir('${donem}', '${vkn}', '${item.id}')" style="background:${btnBg}; color:white; border:none; padding:3px 8px; border-radius:4px; font-size:10px; cursor:pointer; font-weight:bold;">${btnTxt}</button>
-                                <button onclick="odemeTahakkukSil('${donem}', '${vkn}', '${item.id}')" style="background:#f1f5f9; color:#ef4444; border:1px solid #cbd5e1; padding:3px 6px; border-radius:4px; font-size:10px; cursor:pointer;" title="Tahakkuku Sil"><i class="fas fa-trash"></i></button>
+                                <button onclick="odemeDurumDegistir('${donem}', '${vkn}', '${item.id}')" style="background:${btnBg}; color:white; border:none; padding:4px 8px; border-radius:4px; font-size:10px; cursor:pointer; font-weight:bold;" title="${item.odendi ? 'Ödemeyi İptal Et / Geri Al' : 'Ödeme Girişi Yap'}">${btnTxt}</button>
+                                <button onclick="odemeTahakkukSil('${donem}', '${vkn}', '${item.id}')" style="background:#f1f5f9; color:#ef4444; border:1px solid #cbd5e1; padding:4px 6px; border-radius:4px; font-size:10px; cursor:pointer;" title="Tahakkuku Sil"><i class="fas fa-trash"></i></button>
                             </div>
                         </div>
                     </div>`;
                 });
 
+                wpMetin += `━━━━━━━━━━━━━━━━━━━━\n`;
+                if (toplamKalanAnapara > 0) {
+                    wpMetin += `📌 *Ödenecek Kalan Toplam: ${formatMoney(toplamKalanAnapara + toplamIslenenFaiz)} TL*\n`;
+                    wpMetin += `⚠️ Ödemelerinizi son ödeme tarihlerine kadar internet bankacılığı veya İnteraktif Vergi Dairesi üzerinden yapmanızı rica ederiz.\n`;
+                } else {
+                    wpMetin += `✅ *Bu döneme ait tüm tahakkuklarınız ödenmiştir. Teşekkür ederiz.*\n`;
+                }
+                wpMetin += `\nİyi çalışmalar dileriz.\n- SMMM Tarık GÜN`;
+
+                let wpBtnHtml = "";
+                if (m.telefon) {
+                    let wpLink = `https://wa.me/90${m.telefon.replace(/[^0-9]/g, '')}?text=${encodeURIComponent(wpMetin)}`;
+                    wpBtnHtml = `<a href="${wpLink}" target="_blank" style="background:#10b981; color:white; padding:6px 10px; border-radius:6px; font-size:11px; text-decoration:none; font-weight:700; display:inline-flex; align-items:center; gap:5px; flex-shrink:0;" title="Tahakkuk Listesini WhatsApp ile Gönder"><i class="fab fa-whatsapp" style="font-size:13px;"></i> WhatsApp Bildir</a>`;
+                } else {
+                    wpBtnHtml = `<span style="background:#e2e8f0; color:#64748b; padding:5px 8px; border-radius:6px; font-size:10px; font-weight:600; flex-shrink:0;" title="Mükellef kartında telefon kayıtlı değil"><i class="fab fa-whatsapp"></i> Tel Yok</span>`;
+                }
+
                 alan.innerHTML += `
                 <div style="background:white; border-radius:12px; padding:16px; border:1px solid #e2e8f0; border-top:4px solid #e67e22; box-shadow:0 4px 6px rgba(0,0,0,0.03);">
-                    <div style="display:flex; justify-content:space-between; align-items:center; border-bottom:1px dashed #e2e8f0; padding-bottom:10px; margin-bottom:10px;">
-                        <div>
-                            <h4 style="margin:0; font-size:14px; color:#0f172a;">${m.unvan}</h4>
-                            <span style="font-size:11px; color:#64748b;">Kalan Anapara: <b>${formatMoney(toplamAnapara)} ₺</b> ${toplamFaiz > 0 ? `| <span style="color:#c0392b; font-weight:bold;">+Faiz: ${formatMoney(toplamFaiz)} ₺</span>` : ''}</span>
+                    <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; border-bottom:1px dashed #e2e8f0; padding-bottom:10px; margin-bottom:10px;">
+                        <div style="min-width:0;">
+                            <h4 style="margin:0; font-size:14px; color:#0f172a; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${m.unvan}">${m.unvan}</h4>
+                            <span style="font-size:11px; color:#64748b;">Kalan Anapara: <b>${formatMoney(toplamKalanAnapara)} ₺</b> ${toplamIslenenFaiz > 0 ? `| <span style="color:#c0392b; font-weight:bold;">+Faiz: ${formatMoney(toplamIslenenFaiz)} ₺</span>` : ''}</span>
                         </div>
-                        <span style="background:#fef3c7; color:#d97706; font-size:10px; font-weight:700; padding:3px 8px; border-radius:12px;">Yapılandırma Entegreli</span>
+                        ${wpBtnHtml}
                     </div>
                     ${satirlarHtml}
                 </div>`;
@@ -7785,19 +8029,40 @@
         function odemeDurumDegistir(donem, vkn, thkId) {
             let item = odemeVeritabani[donem][vkn].find(x => x.id === thkId);
             if (!item) return;
-            item.odendi = !item.odendi;
-            localStorage.setItem('odemeVeritabani', JSON.stringify(odemeVeritabani));
 
-            // Yapılandırma ekranındaki karşılığını da anında güncelle
-            if (yapilandirmaVeritabani[vkn]) {
-                let senk = yapilandirmaVeritabani[vkn].find(b => b.id === "THKSYNC_" + thkId);
-                if (senk && senk.taksitler[0]) {
-                    senk.taksitler[0].odendi = item.odendi;
-                    localStorage.setItem('yapilandirmaVeritabani', JSON.stringify(yapilandirmaVeritabani));
+            // Zaten ödenmişse: İptal onayı sorup "Ödenmedi" durumuna geri döndürür
+            if (item.odendi) {
+                if (!confirm(`"${item.turAd}" ödemesini iptal edip tekrar ÖDENMEDİ durumuna almak istiyor musunuz?`)) return;
+                item.odendi = false;
+                item.odemeTarihi = null;
+                item.odenenFaiz = 0;
+                localStorage.setItem('odemeVeritabani', JSON.stringify(odemeVeritabani));
+
+                if (yapilandirmaVeritabani[vkn]) {
+                    let senk = yapilandirmaVeritabani[vkn].find(b => b.id === "THKSYNC_" + thkId);
+                    if (senk && senk.taksitler[0]) {
+                        senk.taksitler[0].odendi = false;
+                        senk.taksitler[0].odemeTarihi = null;
+                        senk.taksitler[0].odenenFaiz = 0;
+                        localStorage.setItem('yapilandirmaVeritabani', JSON.stringify(yapilandirmaVeritabani));
+                    }
                 }
+                odemeleriListele();
+                if (typeof masterDashboardCiz === "function") masterDashboardCiz();
+            } else {
+                // Ödenmemişse: Vadesinde veya Ödeme Tarihi Seçmeli Modalı Aç!
+                odemeOnayPenceresiAc({
+                    kaynakEkran: 'vergi',
+                    donem: donem,
+                    vkn: vkn,
+                    thkId: thkId,
+                    borcId: "THKSYNC_" + thkId,
+                    tIndex: 0,
+                    vade: item.vade,
+                    tutar: parseFloat(item.tutar || 0),
+                    baslik: `${donem} - ${item.turAd}`
+                });
             }
-            odemeleriListele();
-            if (typeof masterDashboardCiz === "function") masterDashboardCiz();
         }
 
         function odemeTahakkukSil(donem, vkn, thkId) {
@@ -7818,7 +8083,7 @@
         let aktifPaketVkn = null;
 
         function yapilandirmaListele() {
-            tumVergileriYapilandirmayaSenkronizeEt(); // Önce Vergi Ödemelerindeki tahakkukları içeri çek!
+            tumVergileriYapilandirmayaSenkronizeEt();
 
             let donem = document.getElementById("yapilandirmaDonem").value;
             let arama = document.getElementById("yapilandirmaArama").value.toLowerCase().trim();
@@ -7846,7 +8111,9 @@
                 firmaBorclari.forEach((borc, bIndex) => {
                     borc.taksitler.forEach((t, tIndex) => {
                         let isGecikmis = !t.odendi && t.vade && (t.vade < bugunStr);
-                        let faizBilgi = isGecikmis ? gibGecikmeZammiHesapla(t.tutar, t.vade) : { faiz: 0, gun: 0, oranMetni: "%0", toplam: t.tutar };
+                        let faizBilgi = isGecikmis
+                            ? gibGecikmeZammiHesapla(t.tutar, t.vade)
+                            : { faiz: t.odenenFaiz || 0, gun: 0, oranMetni: "%0", toplam: t.tutar + (t.odenenFaiz || 0) };
 
                         if (!t.odendi) {
                             totalKalanAnapara += t.tutar;
@@ -7885,7 +8152,7 @@
                     let wpTaksitMetin = `*Sayın ${m.unvan} Yetkilisi,*\n\nKamu borçları, vergi tahakkukları ve yapılandırmalarınıza ait *${donem}* dönemi ödeme tablonuz aşağıdadır:\n\n`;
 
                     if (oAykiTaksitler.length === 0) {
-                        taksitHtml = `<div style="text-align:center; padding:18px; color:#64748b; font-size:12px; background:#f8fafc; border-radius:8px; border:1px dashed #cbd5e1;">Bu ay vadesi gelen veya gecikmiş ödeme bulunmuyor.<br><small>Gelecek vadeli paketleri üstteki <b>Paketler</b> butonundan inceleyebilirsiniz.</small></div>`;
+                        taksitHtml = `<div style="text-align:center; padding:18px; color:#64748b; font-size:12px; background:#f8fafc; border-radius:8px; border:1px dashed #cbd5e1;">Bu ay vadesi gelen veya gecikmiş açık ödeme bulunmuyor.<br><small>Tüm ödeme geçmişini üstteki <b>Paketler</b> butonundan inceleyebilirsiniz.</small></div>`;
                     } else {
                         oAykiTaksitler.sort((a, b) => new Date(a.vade) - new Date(b.vade));
 
@@ -7893,10 +8160,10 @@
                             let btnRenk = t.odendi ? "#10b981" : "#ef4444";
                             let btnIkon = t.odendi ? "fa-check-circle" : "fa-circle";
                             let btnText = t.odendi ? "Ödendi" : "Ödenmedi";
-                            let tamTarih = parseTR(t.vade);
+                            let tamTarih = t.vade ? parseTR(t.vade) : "-";
 
                             let kartArkaplan = t.odendi
-                                ? "opacity: 0.55; background: #f0fdf4; border-color: #bbf7d0;"
+                                ? "background: #f0fdf4; border-color: #bbf7d0;"
                                 : (t.isGecikmis ? "background: #fff5f5; border-color: #feb2b2;" : "background: #ffffff; border-color: #e2e8f0;");
 
                             let gecikmeUyari = t.isGecikmis && !t.odendi
@@ -7911,12 +8178,24 @@
                                 ? `<span style="background:#e0f2fe; color:#0369a1; padding:1px 5px; border-radius:4px; font-size:9px; font-weight:700; margin-left:4px;">TAHAKKUK</span>`
                                 : "";
 
-                            // GİB Gecikme Zammı Detay Kutusu
-                            let faizDetayHtml = (t.isGecikmis && !t.odendi && t.faiz > 0)
-                                ? `<div style="margin-top:5px; padding:4px 7px; background:#fef2f2; border:1px dashed #f87171; border-radius:4px; font-size:10.5px; color:#991b1b;">
+                            // GİB Gecikme Zammı veya Gerçekleşen Ödeme Tarihi Detay Kutusu
+                            let faizDetayHtml = "";
+                            if (t.isGecikmis && !t.odendi && t.faiz > 0) {
+                                faizDetayHtml = `<div style="margin-top:5px; padding:4px 7px; background:#fef2f2; border:1px dashed #f87171; border-radius:4px; font-size:10.5px; color:#991b1b;">
                                      Anapara: <b>${formatMoney(t.tutar)} ₺</b> + GİB Faizi: <b>${formatMoney(t.faiz)} ₺</b>
-                                   </div>`
-                                : "";
+                                   </div>`;
+                            } else if (t.odendi) {
+                                let odmTarStr = t.odemeTarihi ? parseTR(t.odemeTarihi) : tamTarih;
+                                if (t.odenenFaiz && t.odenenFaiz > 0) {
+                                    faizDetayHtml = `<div style="margin-top:5px; padding:3px 7px; background:#fef3c7; border:1px solid #fde68a; border-radius:4px; font-size:10px; color:#92400e; font-weight:600;">
+                                         <i class="fas fa-history"></i> Geç Ödendi (${odmTarStr}) | Faiz: +${formatMoney(t.odenenFaiz)} ₺
+                                       </div>`;
+                                } else {
+                                    faizDetayHtml = `<div style="margin-top:5px; padding:3px 7px; background:#dcfce7; border:1px solid #bbf7d0; border-radius:4px; font-size:10px; color:#166534; font-weight:600;">
+                                         <i class="fas fa-check"></i> Vadesinde Ödendi (${odmTarStr}) - Faizsiz
+                                       </div>`;
+                                }
+                            }
 
                             if (!t.odendi) {
                                 wpTaksitMetin += `🔸 *${t.tur}* (${t.aciklama}) ${t.isOnemli ? '⚠️ KRİTİK' : ''}\n`;
@@ -7929,7 +8208,7 @@
                                 }
                             }
 
-                            let gosterilecekAnaRakam = (!t.odendi && t.faiz > 0) ? t.guncelToplam : t.tutar;
+                            let gosterilecekAnaRakam = (!t.odendi && t.faiz > 0) ? t.guncelToplam : (t.tutar + (t.odenenFaiz || 0));
 
                             taksitHtml += `
                             <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-radius:8px; margin-bottom:8px; border-left:4px solid ${btnRenk}; border-width: 1px 1px 1px 4px; border-style: solid; ${kartArkaplan}">
@@ -7942,10 +8221,10 @@
                                     ${faizDetayHtml}
                                 </div>
                                 <div style="text-align:right; white-space:nowrap;">
-                                    <div style="font-size:14.5px; font-weight:800; color:${t.odendi ? '#64748b' : '#b91c1c'}; margin-bottom:5px; text-decoration: ${t.odendi ? 'line-through' : 'none'};" title="Güncel Ödenecek Tutar">${formatMoney(gosterilecekAnaRakam)} ₺</div>
+                                    <div style="font-size:14.5px; font-weight:800; color:${t.odendi ? '#15803d' : '#b91c1c'}; margin-bottom:5px;" title="Tutar">${formatMoney(gosterilecekAnaRakam)} ₺</div>
                                     <div style="display:flex; gap:4px; justify-content:flex-end;">
                                         <button onclick="yapilandirmaOnemliToggle('${vkn}', '${t.borcId}')" style="background:${t.isOnemli ? '#f59e0b' : '#f1f5f9'}; color:${t.isOnemli ? 'white' : '#64748b'}; border:1px solid ${t.isOnemli ? '#d97706' : '#cbd5e1'}; padding:4px 6px; border-radius:5px; font-size:10px; cursor:pointer;" title="Kritik İşaretle / Kaldır"><i class="fas fa-star"></i></button>
-                                        <button onclick="yapTaksitDurumDegistir('${vkn}', '${t.borcId}', ${t.tIndex})" style="background:${btnRenk}; color:white; border:none; padding:4px 9px; border-radius:5px; font-size:10.5px; cursor:pointer; font-weight:700;"><i class="fas ${btnIkon}"></i> ${btnText}</button>
+                                        <button onclick="yapTaksitDurumDegistir('${vkn}', '${t.borcId}', ${t.tIndex})" style="background:${btnRenk}; color:white; border:none; padding:4px 9px; border-radius:5px; font-size:10.5px; cursor:pointer; font-weight:700;" title="${t.odendi ? 'Ödemeyi Geri Al' : 'Ödeme Tarihi / Vadesinde Giriş Yap'}"><i class="fas ${btnIkon}"></i> ${btnText}</button>
                                     </div>
                                 </div>
                             </div>`;
@@ -7969,7 +8248,6 @@
 
                     let pasifRozet = m.durum === "Pasif" ? `<span style="background:#ef4444; color:white; font-size:9px; padding:2px 5px; border-radius:4px; margin-left:5px;">PASİF</span>` : "";
 
-                    // KURUMSAL VE EŞİT YÜKSEKLİKLİ YENİ KART TASARIMI (Alttaki uzayan liste kaldırıldı!)
                     alan.innerHTML += `
                     <div style="background:white; border-radius:12px; box-shadow:0 4px 12px rgba(0,0,0,0.04); border:1px solid #e2e8f0; border-top:4px solid #c0392b; padding:16px; display:flex; flex-direction:column; height: 100%;">
                         <div style="display:flex; justify-content:space-between; align-items:flex-start; gap:8px; margin-bottom:12px;">
@@ -7985,7 +8263,6 @@
                             </div>
                         </div>
 
-                        <!-- MİNİ KURUMSAL FİNANSAL ÖZET ŞERİDİ -->
                         <div style="display:grid; grid-template-columns: repeat(3, 1fr); gap:6px; background:#f8fafc; padding:8px; border-radius:8px; border:1px solid #e2e8f0; margin-bottom:12px; text-align:center;">
                             <div>
                                 <div style="font-size:9.5px; color:#64748b; font-weight:600; text-transform:uppercase;">Gecikmiş Anapara</div>
@@ -8006,7 +8283,6 @@
                             <span style="color:#64748b; font-weight:600;">${oAykiTaksitler.length} Kalem</span>
                         </div>
 
-                        <!-- İÇ KAYDIRMALI LİSTE: Kartın aşağı doğru uzamasını tamamen engeller -->
                         <div style="max-height: 330px; overflow-y: auto; padding-right: 4px; flex:1;">
                             ${taksitHtml}
                         </div>
@@ -8062,7 +8338,7 @@
                     <tr>
                         <td><b>${borc.tur}</b><br>${kaynakBadge}</td>
                         <td style="white-space:normal; max-width:220px;">${borc.aciklama}</td>
-                        <td style="text-align:center;"><span style="background:#f1f5f9; padding:3px 8px; border-radius:12px; font-weight:700; font-size:11.5px;">${odenenTaksit} / ${toplamTaksit} Ödendi</span></td>
+                        <td style="text-align:center;"><span style="background:${odenenTaksit===toplamTaksit ? '#dcfce7' : '#f1f5f9'}; color:${odenenTaksit===toplamTaksit ? '#15803d' : '#334155'}; padding:3px 8px; border-radius:12px; font-weight:700; font-size:11.5px;">${odenenTaksit} / ${toplamTaksit} Ödendi</span></td>
                         <td style="text-align:right; font-weight:700;">${formatMoney(kalanAnapara)} ₺</td>
                         <td style="text-align:right; font-weight:700; color:#c0392b;">${islenenFaiz > 0 ? '+' + formatMoney(islenenFaiz) + ' ₺' : '0,00 ₺'}</td>
                         <td style="text-align:center;">
@@ -8081,26 +8357,43 @@
             modalAc('yapPaketYonetimModal');
         }
 
-        // Yapılandırmada Ödendi İşaretlenince Vergi Ödemeleri'ni de Günceller
+        // Yapılandırmada Ödeme Tuşuna Basıldığında Vadesinde / Tarihli Ödeme Modalını Açar
         function yapTaksitDurumDegistir(vkn, borcId, tIndex) {
             let borc = yapilandirmaVeritabani[vkn].find(b => b.id === borcId);
             if (!borc || !borc.taksitler[tIndex]) return;
+            let taksit = borc.taksitler[tIndex];
 
-            let yeniDurum = !borc.taksitler[tIndex].odendi;
-            borc.taksitler[tIndex].odendi = yeniDurum;
-            localStorage.setItem('yapilandirmaVeritabani', JSON.stringify(yapilandirmaVeritabani));
+            if (taksit.odendi) {
+                if (!confirm(`"${borc.aciklama}" kaleminin ödemesini iptal edip tekrar ÖDENMEDİ durumuna almak istiyor musunuz?`)) return;
+                taksit.odendi = false;
+                taksit.odemeTarihi = null;
+                taksit.odenenFaiz = 0;
+                localStorage.setItem('yapilandirmaVeritabani', JSON.stringify(yapilandirmaVeritabani));
 
-            // Eğer Vergi Ödemeleri'nden gelen bir tahakkuksa orayı da eşitle
-            if (borc.kaynak === "VergiOdemeleri" && borc.kaynakDonem && odemeVeritabani[borc.kaynakDonem] && odemeVeritabani[borc.kaynakDonem][vkn]) {
-                let thk = odemeVeritabani[borc.kaynakDonem][vkn].find(x => x.id === borc.kaynakThkId);
-                if (thk) {
-                    thk.odendi = yeniDurum;
-                    localStorage.setItem('odemeVeritabani', JSON.stringify(odemeVeritabani));
+                if (borc.kaynak === "VergiOdemeleri" && borc.kaynakDonem && odemeVeritabani[borc.kaynakDonem] && odemeVeritabani[borc.kaynakDonem][vkn]) {
+                    let thk = odemeVeritabani[borc.kaynakDonem][vkn].find(x => x.id === borc.kaynakThkId);
+                    if (thk) {
+                        thk.odendi = false;
+                        thk.odemeTarihi = null;
+                        thk.odenenFaiz = 0;
+                        localStorage.setItem('odemeVeritabani', JSON.stringify(odemeVeritabani));
+                    }
                 }
+                yapilandirmaListele();
+                if (typeof masterDashboardCiz === "function") masterDashboardCiz();
+            } else {
+                odemeOnayPenceresiAc({
+                    kaynakEkran: 'yapilandirma',
+                    donem: borc.kaynakDonem || null,
+                    vkn: vkn,
+                    thkId: borc.kaynakThkId || null,
+                    borcId: borcId,
+                    tIndex: tIndex,
+                    vade: taksit.vade,
+                    tutar: parseFloat(taksit.tutar || 0),
+                    baslik: `${borc.tur} - ${borc.aciklama}`
+                });
             }
-
-            yapilandirmaListele();
-            if (typeof masterDashboardCiz === "function") masterDashboardCiz();
         }
 
         function yapilandirmaOnemliToggle(vkn, borcId, modalAcikMi = false) {
@@ -8137,7 +8430,6 @@
             if (!confirm("Bu borç paketini (veya tahakkuku) kalıcı olarak silmek istediğinize emin misiniz?")) return;
             let borc = yapilandirmaVeritabani[vkn].find(b => b.id === borcId);
 
-            // Vergi ödemelerinden geldiyse oradan da temizle ki tekrar senkronize olup geri gelmesin
             if (borc && borc.kaynak === "VergiOdemeleri" && borc.kaynakDonem && odemeVeritabani[borc.kaynakDonem] && odemeVeritabani[borc.kaynakDonem][vkn]) {
                 odemeVeritabani[borc.kaynakDonem][vkn] = odemeVeritabani[borc.kaynakDonem][vkn].filter(x => x.id !== borc.kaynakThkId);
                 localStorage.setItem('odemeVeritabani', JSON.stringify(odemeVeritabani));
@@ -8155,10 +8447,6 @@
             if (typeof masterDashboardCiz === "function") masterDashboardCiz();
         }
 
-        
-        
-        
-
-    </script>
+        </script>
 </body>
 </html>
