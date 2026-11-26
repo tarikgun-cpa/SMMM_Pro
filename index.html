@@ -8178,21 +8178,21 @@
                                 ? `<span style="background:#e0f2fe; color:#0369a1; padding:1px 5px; border-radius:4px; font-size:9px; font-weight:700; margin-left:4px;">TAHAKKUK</span>`
                                 : "";
 
-                            // GİB Gecikme Zammı veya Gerçekleşen Ödeme Tarihi Detay Kutusu
+                            // GİB Gecikme Zammı veya Gerçekleşen Ödeme Tarihi Detay Kutusu (Kompakt Tek Satır)
                             let faizDetayHtml = "";
                             if (t.isGecikmis && !t.odendi && t.faiz > 0) {
-                                faizDetayHtml = `<div style="margin-top:5px; padding:4px 7px; background:#fef2f2; border:1px dashed #f87171; border-radius:4px; font-size:10.5px; color:#991b1b;">
-                                     Anapara: <b>${formatMoney(t.tutar)} ₺</b> + GİB Faizi: <b>${formatMoney(t.faiz)} ₺</b>
+                                faizDetayHtml = `<div style="margin-top:3px; padding:2px 6px; background:#fef2f2; border:1px dashed #f87171; border-radius:4px; font-size:9.5px; color:#991b1b; display:inline-block;">
+                                     Anapara: <b>${formatMoney(t.tutar)} ₺</b> + Faiz: <b>${formatMoney(t.faiz)} ₺</b>
                                    </div>`;
                             } else if (t.odendi) {
                                 let odmTarStr = t.odemeTarihi ? parseTR(t.odemeTarihi) : tamTarih;
                                 if (t.odenenFaiz && t.odenenFaiz > 0) {
-                                    faizDetayHtml = `<div style="margin-top:5px; padding:3px 7px; background:#fef3c7; border:1px solid #fde68a; border-radius:4px; font-size:10px; color:#92400e; font-weight:600;">
-                                         <i class="fas fa-history"></i> Geç Ödendi (${odmTarStr}) | Faiz: +${formatMoney(t.odenenFaiz)} ₺
+                                    faizDetayHtml = `<div style="margin-top:3px; padding:2px 6px; background:#fef3c7; border:1px solid #fde68a; border-radius:4px; font-size:9.5px; color:#92400e; font-weight:600; display:inline-block;">
+                                         <i class="fas fa-history"></i> Geç Ödendi (${odmTarStr}) | +${formatMoney(t.odenenFaiz)} ₺
                                        </div>`;
                                 } else {
-                                    faizDetayHtml = `<div style="margin-top:5px; padding:3px 7px; background:#dcfce7; border:1px solid #bbf7d0; border-radius:4px; font-size:10px; color:#166534; font-weight:600;">
-                                         <i class="fas fa-check"></i> Vadesinde Ödendi (${odmTarStr}) - Faizsiz
+                                    faizDetayHtml = `<div style="margin-top:3px; padding:2px 6px; background:#dcfce7; border:1px solid #bbf7d0; border-radius:4px; font-size:9.5px; color:#166534; font-weight:600; display:inline-block;">
+                                         <i class="fas fa-check"></i> Vadesinde (${odmTarStr})
                                        </div>`;
                                 }
                             }
@@ -8211,20 +8211,21 @@
                             let gosterilecekAnaRakam = (!t.odendi && t.faiz > 0) ? t.guncelToplam : (t.tutar + (t.odenenFaiz || 0));
 
                             taksitHtml += `
-                            <div style="display:flex; justify-content:space-between; align-items:center; padding:10px 12px; border-radius:8px; margin-bottom:8px; border-left:4px solid ${btnRenk}; border-width: 1px 1px 1px 4px; border-style: solid; ${kartArkaplan}">
-                                <div style="flex:1; padding-right:10px;">
-                                    <div style="font-size:11.5px; font-weight:700; color:#1e293b; text-decoration: ${t.odendi ? 'line-through' : 'none'};">
+                            <div style="display:flex; justify-content:space-between; align-items:center; padding:6px 10px; border-radius:7px; margin-bottom:5px; border-left:4px solid ${btnRenk}; border-width: 1px 1px 1px 4px; border-style: solid; ${kartArkaplan}">
+                                <div style="flex:1; padding-right:8px; min-width:0;">
+                                    <div style="font-size:11px; font-weight:700; color:#1e293b; text-decoration: ${t.odendi ? 'line-through' : 'none'}; line-height:1.3;">
                                         ${t.tur} ${t.kaynak !== 'VergiOdemeleri' ? `<span style="color:#64748b; font-weight:normal;">(${t.no}. Taksit)</span>` : ''}${kaynakEtiketi}${gecikmeUyari}${onemliUyari}
                                     </div>
-                                    <div style="font-size:10.5px; color:#475569; margin-top:3px;">${t.aciklama}</div>
-                                    <div style="font-size:10.5px; color:${t.odendi ? '#64748b' : '#dc2626'}; font-weight:700; margin-top:3px;"><i class="far fa-calendar-alt"></i> Vade: ${tamTarih}</div>
+                                    <div style="font-size:10px; color:#475569; margin-top:2px; white-space:nowrap; overflow:hidden; text-overflow:ellipsis;" title="${t.aciklama}">
+                                        <span style="color:${t.odendi ? '#64748b' : '#dc2626'}; font-weight:700;"><i class="far fa-calendar-alt"></i> ${tamTarih}</span> • ${t.aciklama}
+                                    </div>
                                     ${faizDetayHtml}
                                 </div>
                                 <div style="text-align:right; white-space:nowrap;">
-                                    <div style="font-size:14.5px; font-weight:800; color:${t.odendi ? '#15803d' : '#b91c1c'}; margin-bottom:5px;" title="Tutar">${formatMoney(gosterilecekAnaRakam)} ₺</div>
-                                    <div style="display:flex; gap:4px; justify-content:flex-end;">
-                                        <button onclick="yapilandirmaOnemliToggle('${vkn}', '${t.borcId}')" style="background:${t.isOnemli ? '#f59e0b' : '#f1f5f9'}; color:${t.isOnemli ? 'white' : '#64748b'}; border:1px solid ${t.isOnemli ? '#d97706' : '#cbd5e1'}; padding:4px 6px; border-radius:5px; font-size:10px; cursor:pointer;" title="Kritik İşaretle / Kaldır"><i class="fas fa-star"></i></button>
-                                        <button onclick="yapTaksitDurumDegistir('${vkn}', '${t.borcId}', ${t.tIndex})" style="background:${btnRenk}; color:white; border:none; padding:4px 9px; border-radius:5px; font-size:10.5px; cursor:pointer; font-weight:700;" title="${t.odendi ? 'Ödemeyi Geri Al' : 'Ödeme Tarihi / Vadesinde Giriş Yap'}"><i class="fas ${btnIkon}"></i> ${btnText}</button>
+                                    <div style="font-size:13px; font-weight:800; color:${t.odendi ? '#15803d' : '#b91c1c'}; margin-bottom:3px;" title="Tutar">${formatMoney(gosterilecekAnaRakam)} ₺</div>
+                                    <div style="display:flex; gap:3px; justify-content:flex-end;">
+                                        <button onclick="yapilandirmaOnemliToggle('${vkn}', '${t.borcId}')" style="background:${t.isOnemli ? '#f59e0b' : '#f1f5f9'}; color:${t.isOnemli ? 'white' : '#64748b'}; border:1px solid ${t.isOnemli ? '#d97706' : '#cbd5e1'}; padding:3px 5px; border-radius:4px; font-size:9.5px; cursor:pointer;" title="Kritik İşaretle / Kaldır"><i class="fas fa-star"></i></button>
+                                        <button onclick="yapTaksitDurumDegistir('${vkn}', '${t.borcId}', ${t.tIndex})" style="background:${btnRenk}; color:white; border:none; padding:3px 8px; border-radius:4px; font-size:10px; cursor:pointer; font-weight:700;" title="${t.odendi ? 'Ödemeyi Geri Al' : 'Ödeme Tarihi / Vadesinde Giriş Yap'}"><i class="fas ${btnIkon}"></i> ${btnText}</button>
                                     </div>
                                 </div>
                             </div>`;
@@ -8283,7 +8284,7 @@
                             <span style="color:#64748b; font-weight:600;">${oAykiTaksitler.length} Kalem</span>
                         </div>
 
-                        <div style="max-height: 330px; overflow-y: auto; padding-right: 4px; flex:1;">
+                        <div style="max-height: 560px; overflow-y: auto; padding-right: 4px; flex:1;">
                             ${taksitHtml}
                         </div>
                     </div>`;
