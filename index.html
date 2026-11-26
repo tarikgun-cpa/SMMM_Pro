@@ -1408,7 +1408,7 @@
                             <div class="form-group"><label>2030 Yılı Zam Oranı (%):</label><input type="number" id="ayar2030" value="180"></div>
                             <div class="form-group full-width" style="background:#fdf2f2; padding:10px; border-radius:6px; border:1px solid #fadbd8; margin-top:5px;">
                                 <label style="color:#c0392b; font-weight:bold;"><i class="fas fa-percentage"></i> GİB Aylık Gecikme Zammı Oranı (% - 6183 S.K.):</label>
-                                <input type="number" step="0.01" id="ayarGecikmeOrani" value="4.5">
+                                <input type="number" step="0.01" id="ayarGecikmeOrani" value="3.7">
                             </div>
                         </div>
                         <button type="button" class="action-btn btn-primary" onclick="ayarlariKaydet()" style="margin-top:20px; width:100%;">Zam Oranlarını Kaydet</button>
@@ -1753,8 +1753,12 @@
                         <div class="form-group">
                             <label>Borç Türü:</label>
                             <select id="yapTur" class="search-bar" style="width:100%;">
+                                <option value="Vergi Borcu">Vergi Borcu (KDV / Muhtasar / Geçici vb.)</option>
+                                <option value="Damga Vergisi (1048)">Damga Vergisi (1048 / 0040)</option>
+                                <option value="Trafik Para Cezası (9085)">Trafik Para Cezası (9085 - Aylık %5)</option>
+                                <option value="Vergi Ziyaı Cezası (3080)">Vergi Ziyaı Cezası (3080)</option>
+                                <option value="Özel Usulsüzlük / İPC (Faizsiz)">Usulsüzlük / Özel Usulsüzlük / İPC (Faizsiz)</option>
                                 <option value="SGK Prim Borcu">SGK Prim Borcu</option>
-                                <option value="Vergi Borcu">Vergi Borcu</option>
                                 <option value="Bağ-Kur Borcu">Bağ-Kur Borcu</option>
                                 <option value="7440 Yapılandırma">7440 Yapılandırma</option>
                                 <option value="Diğer Kamu Borcu">Diğer Kamu Borcu</option>
@@ -3472,7 +3476,14 @@
             document.getElementById('ayar2028').value = sistemAyarlari["2028"] || 0;
             document.getElementById('ayar2029').value = sistemAyarlari["2029"] || 0;
             document.getElementById('ayar2030').value = sistemAyarlari["2030"] || 0;
-            if(document.getElementById('ayarGecikmeOrani')) document.getElementById('ayarGecikmeOrani').value = sistemAyarlari["gecikmeOrani"] || 4.5;
+            if (!sistemAyarlari.gibOran37Gecis) {
+                if (!sistemAyarlari["gecikmeOrani"] || parseFloat(sistemAyarlari["gecikmeOrani"]) === 4.5) {
+                    sistemAyarlari["gecikmeOrani"] = 3.7;
+                }
+                sistemAyarlari.gibOran37Gecis = true;
+                setTimeout(() => { localStorage.setItem('sistemAyarlari', JSON.stringify(sistemAyarlari)); }, 500);
+            }
+            if(document.getElementById('ayarGecikmeOrani')) document.getElementById('ayarGecikmeOrani').value = sistemAyarlari["gecikmeOrani"] || 3.7;
 
             tempTumFirmalarHtml = '<option value="HEPSI">Tüm Mükellefler (Varsayılan)</option>';
             mukellefler.forEach(m => {
@@ -3590,7 +3601,7 @@
             sistemAyarlari["2028"] = parseFloat(document.getElementById('ayar2028').value) || 0;
             sistemAyarlari["2029"] = parseFloat(document.getElementById('ayar2029').value) || 0;
             sistemAyarlari["2030"] = parseFloat(document.getElementById('ayar2030').value) || 0;
-            if(document.getElementById('ayarGecikmeOrani')) sistemAyarlari["gecikmeOrani"] = parseFloat(document.getElementById('ayarGecikmeOrani').value) || 4.5;
+            if(document.getElementById('ayarGecikmeOrani')) sistemAyarlari["gecikmeOrani"] = parseFloat(document.getElementById('ayarGecikmeOrani').value) || 3.7;
             localStorage.setItem('sistemAyarlari', JSON.stringify(sistemAyarlari));
             alert("Yıllık zam oranları kaydedildi!");
         }
@@ -6416,7 +6427,7 @@
                 firmaBorclar.forEach(b => {
                     b.taksitler.forEach(t => { 
                         if(!t.odendi) {
-                            let faiz = (t.vade && t.vade < bugunIso && typeof gibGecikmeZammiHesapla === "function") ? gibGecikmeZammiHesapla(t.tutar, t.vade).faiz : 0;
+                            let faiz = (t.vade && t.vade < bugunIso && typeof gibGecikmeZammiHesapla === "function") ? gibGecikmeZammiHesapla(t.tutar, t.vade, null, (b.tur || "") + " " + (b.aciklama || "")).faiz : 0;
                             tKamuBorcu += (t.tutar + faiz); 
                         }
                     });
@@ -7443,9 +7454,16 @@
                 
                 if(vade && tutar > 0) {
                     genelToplam += tutar;
-                    // Eğer önceden ödenmiş bir taksitse ödendi işaretini koru
-                    let isOdendi = (eskiBorc && eskiBorc.taksitler[idx]) ? eskiBorc.taksitler[idx].odendi : false;
-                    taksitler.push({ no: no, vade: vade, tutar: tutar, odendi: isOdendi });
+                    // Önceden ödenmiş bir taksitse ödeme durumunu, tarihini ve ödenen faizini koru
+                    let eskiTaksit = (eskiBorc && eskiBorc.taksitler[idx]) ? eskiBorc.taksitler[idx] : null;
+                    taksitler.push({ 
+                        no: no, 
+                        vade: vade, 
+                        tutar: tutar, 
+                        odendi: eskiTaksit ? !!eskiTaksit.odendi : false,
+                        odemeTarihi: eskiTaksit ? (eskiTaksit.odemeTarihi || null) : null,
+                        odenenFaiz: eskiTaksit ? (eskiTaksit.odenenFaiz || 0) : 0
+                    });
                 }
             });
 
@@ -7519,83 +7537,161 @@
         }
 
         // =========================================================================
-        // GİB 6183 S.K. MADDE 51 GERÇEK ZAMANLI GECİKME ZAMMI HESAPLAMA MOTORU
+        // GİB 6183 S.K. MD. 51 & 2918 S.K. MD. 115 BİREBİR GECİKME ZAMMI MOTORU
         // =========================================================================
-        // GİB Resmi Tarihsel Aylık Oran Tablosu + Ayarlardan Güncel Oran Desteği
-        function gibGecikmeZammiHesapla(anapara, vadeTarihiStr, odemeTarihiStr = null) {
-            if (!anapara || anapara <= 0 || !vadeTarihiStr) return { faiz: 0, gun: 0, oranMetni: "%0", toplam: anapara || 0 };
+        function gibGecikmeZammiHesapla(anapara, vadeTarihiStr, odemeTarihiStr = null, borcTuruStr = "") {
+            anapara = parseFloat(anapara) || 0;
+            if (anapara <= 0 || !vadeTarihiStr) return { faiz: 0, gun: 0, oranMetni: "%0", toplam: anapara };
 
-            let vade = new Date(vadeTarihiStr + "T00:00:00");
-            let bugun = odemeTarihiStr ? new Date(odemeTarihiStr + "T00:00:00") : new Date();
-            bugun.setHours(0, 0, 0, 0);
+            function parseYMD(str) {
+                if (!str || typeof str !== "string") return null;
+                let temiz = str.trim().split("T")[0];
+                if (temiz.includes(".")) {
+                    let p = temiz.split(".");
+                    if (p.length === 3) return { y: parseInt(p[2], 10), m: parseInt(p[1], 10), d: parseInt(p[0], 10) };
+                } else if (temiz.includes("-")) {
+                    let p = temiz.split("-");
+                    if (p.length === 3) return { y: parseInt(p[0], 10), m: parseInt(p[1], 10), d: parseInt(p[2], 10) };
+                }
+                return null;
+            }
 
-            // Vadesi gelmemiş veya bugün son gün ise faiz işlemez
-            if (bugun <= vade) {
+            let vYMD = parseYMD(vadeTarihiStr);
+            if (!vYMD || isNaN(vYMD.y) || isNaN(vYMD.m) || isNaN(vYMD.d)) {
                 return { faiz: 0, gun: 0, oranMetni: "%0", toplam: anapara };
             }
 
-            // GİB Dönemsel Aylık Gecikme Zammı Oranları (%)
-            let guncelAylikOran = (sistemAyarlari && sistemAyarlari.gecikmeOrani) ? parseFloat(sistemAyarlari.gecikmeOrani) : 4.5;
+            let bYMD;
+            if (odemeTarihiStr) {
+                bYMD = parseYMD(odemeTarihiStr);
+            } else {
+                let now = new Date();
+                bYMD = { y: now.getFullYear(), m: now.getMonth() + 1, d: now.getDate() };
+            }
+            if (!bYMD) return { faiz: 0, gun: 0, oranMetni: "%0", toplam: anapara };
+
+            let vadeUTC = Date.UTC(vYMD.y, vYMD.m - 1, vYMD.d);
+            let bugunUTC = Date.UTC(bYMD.y, bYMD.m - 1, bYMD.d);
+
+            if (bugunUTC <= vadeUTC) {
+                return { faiz: 0, gun: 0, oranMetni: "%0", toplam: anapara };
+            }
+
+            let toplamGecikenGun = Math.round((bugunUTC - vadeUTC) / 86400000);
+            let turKucuk = String(borcTuruStr || "").toLocaleLowerCase('tr-TR');
+
+            function aySonGunu(yil, ay1Tabanli) {
+                return new Date(Date.UTC(yil, ay1Tabanli, 0)).getUTCDate();
+            }
+
+            // GİB ay yıldönümü hesabı (Örn: 31 Ocak -> 28 Şubat -> 31 Mart, ay sonu kayması yapmaz)
+            function kAySonrasiUTC(k) {
+                let toplamAyIndex = (vYMD.y * 12 + (vYMD.m - 1)) + k;
+                let hYil = Math.floor(toplamAyIndex / 12);
+                let hAy1 = (toplamAyIndex % 12) + 1;
+                let maxGun = aySonGunu(hYil, hAy1);
+                let hGun = Math.min(vYMD.d, maxGun);
+                return Date.UTC(hYil, hAy1 - 1, hGun);
+            }
+
+            // 1. KURAL: USULSÜZLÜK, ÖZEL USULSÜZLÜK VE FAİZSİZ CEZALAR (6183 S.K. Md. 51 - Faiz İşlemez)
+            if (!turKucuk.includes("trafik") && !turKucuk.includes("9085") &&
+                (turKucuk.includes("usulsüzlük") || turKucuk.includes("usulsuzluk") || turKucuk.includes("3073") || turKucuk.includes("3074") || turKucuk.includes("faizsiz"))) {
+                return { faiz: 0, gun: toplamGecikenGun, oranMetni: "%0 (Faizsiz)", toplam: anapara };
+            }
+
+            // 2. KURAL: TRAFİK PARA CEZALARI (9085 - 2918 S.K. Md. 115: Aylık %5, ay kesri tam ay, tavan %200)
+            if (turKucuk.includes("trafik") || turKucuk.includes("9085")) {
+                let tamAy = 0;
+                while (kAySonrasiUTC(tamAy + 1) <= bugunUTC) {
+                    tamAy++;
+                }
+                let sonYildonumu = kAySonrasiUTC(tamAy);
+                let kalanGun = Math.round((bugunUTC - sonYildonumu) / 86400000);
+                let toplamAy = tamAy + (kalanGun > 0 ? 1 : 0);
+                let trafikOran = Math.min(200, toplamAy * 5);
+                let trafikFaiz = Math.round(anapara * (trafikOran / 100) * 100) / 100;
+                return {
+                    faiz: trafikFaiz,
+                    gun: toplamGecikenGun,
+                    oranMetni: `%${trafikOran} (${toplamAy} Ay × %5 Trafik)`,
+                    toplam: Math.round((anapara + trafikFaiz) * 100) / 100
+                };
+            }
+
+            // 3. KURAL: VERGİLER, DAMGA VERGİSİ (1048), VERGİ ZİYAI (3080) - 6183 S.K. MD. 51
+            let guncelAylikOran = (sistemAyarlari && sistemAyarlari.gecikmeOrani) ? parseFloat(sistemAyarlari.gecikmeOrani) : 3.7;
             const oranTablosu = [
-                { baslangic: new Date("2019-12-30T00:00:00"), oran: 1.6 },
-                { baslangic: new Date("2022-07-21T00:00:00"), oran: 2.5 },
-                { baslangic: new Date("2023-11-14T00:00:00"), oran: 3.5 },
-                { baslangic: new Date("2024-05-21T00:00:00"), oran: guncelAylikOran }
+                { baslangicUTC: Date.UTC(2019, 11, 30), oran: 1.6 }, // 30.12.2019
+                { baslangicUTC: Date.UTC(2022, 6, 21),  oran: 2.5 }, // 21.07.2022
+                { baslangicUTC: Date.UTC(2023, 10, 14), oran: 3.5 }, // 14.11.2023
+                { baslangicUTC: Date.UTC(2024, 4, 21),  oran: 4.5 }, // 21.05.2024
+                { baslangicUTC: Date.UTC(2025, 10, 13), oran: guncelAylikOran } // 13.11.2025 -> %3,7
             ];
 
-            function tarihtekiOran(tarih) {
+            function tarihtekiAylikOran(utcMs) {
                 let aktif = 1.6;
                 for (let d of oranTablosu) {
-                    if (tarih >= d.baslangic) aktif = d.oran;
+                    if (utcMs >= d.baslangicUTC) aktif = d.oran;
                 }
                 return aktif;
             }
 
-            // 6183 S.K. Md. 51 Hesaplama Mantığı:
-            // Tam aylar aylık esastan, ay kesirleri ise (Aylık Oran / 30) üzerinden günlük hesaplanır.
-            let toplamOranYuzde = 0;
-            let cursor = new Date(vade);
-            let toplamGecikenGun = Math.floor((bugun - vade) / (1000 * 60 * 60 * 24));
+            // GİB günlük oran yuvarlaması: (Aylık Oran / 30) 4 ondalığa yukarı tamamlanır (%3,7 -> %0,1234)
+            function gunlukOranHesapla(aylikOran) {
+                return Math.ceil(Math.round((aylikOran / 30) * 1e9) / 1e5) / 10000;
+            }
 
-            // 1. Tam Ayları İlerlet
+            let tamAyOranToplami = 0;
+            let gunlukOranToplami = 0;
+            let k = 0;
+            let cursorUTC = vadeUTC;
+
             while (true) {
-                let sonrakiAy = new Date(cursor);
-                let hedefAy = sonrakiAy.getMonth() + 1;
-                sonrakiAy.setMonth(hedefAy);
-                // Ay sonu taşmalarını düzelt (Örn: 31 Ocak -> 28 Şubat)
-                if (sonrakiAy.getMonth() !== (hedefAy % 12)) {
-                    sonrakiAy.setDate(0);
-                }
-
-                if (sonrakiAy <= bugun) {
-                    // Bu tam ay dilimi içinde oran değişimi oldu mu kontrol et, yoksa ay başı oranını al
-                    let ayOrani = tarihtekiOran(sonrakiAy);
-                    toplamOranYuzde += ayOrani;
-                    cursor = sonrakiAy;
+                let sonrakiUTC = kAySonrasiUTC(k + 1);
+                if (sonrakiUTC <= bugunUTC) {
+                    let basOran = tarihtekiAylikOran(cursorUTC + 86400000);
+                    let bitOran = tarihtekiAylikOran(sonrakiUTC);
+                    if (basOran === bitOran) {
+                        tamAyOranToplami += bitOran;
+                    } else {
+                        let geciciUTC = cursorUTC;
+                        while (geciciUTC < sonrakiUTC) {
+                            geciciUTC += 86400000;
+                            gunlukOranToplami += gunlukOranHesapla(tarihtekiAylikOran(geciciUTC));
+                        }
+                    }
+                    cursorUTC = sonrakiUTC;
+                    k++;
                 } else {
                     break;
                 }
             }
 
-            // 2. Kalan Ay Kesirlerini (Günleri) Hesapla (Günlük = Aylık Oran / 30)
-            let kalanGun = Math.floor((bugun - cursor) / (1000 * 60 * 60 * 24));
+            let kalanGun = Math.round((bugunUTC - cursorUTC) / 86400000);
             if (kalanGun > 0) {
-                let gunlukCursor = new Date(cursor);
+                let geciciUTC = cursorUTC;
                 for (let i = 0; i < kalanGun; i++) {
-                    gunlukCursor.setDate(gunlukCursor.getDate() + 1);
-                    let gOran = tarihtekiOran(gunlukCursor) / 30;
-                    toplamOranYuzde += gOran;
+                    geciciUTC += 86400000;
+                    gunlukOranToplami += gunlukOranHesapla(tarihtekiAylikOran(geciciUTC));
                 }
             }
 
-            let hesaplananFaiz = anapara * (toplamOranYuzde / 100);
-            // GİB asgari gecikme zammı sınırı (1 TL altı 1 TL'ye tamamlanır, çok küçük kuruş farkları yuvarlanır)
-            hesaplananFaiz = Math.round(hesaplananFaiz * 100) / 100;
+            // GİB Kuruş Yuvarlaması: Tam aylar tutarı + Günlük kesir tutarı ayrı yuvarlanıp toplanır
+            let tamAyFaizTutari = Math.round(anapara * (tamAyOranToplami / 100) * 100) / 100;
+            let gunlukFaizTutari = Math.round(anapara * (gunlukOranToplami / 100) * 100) / 100;
+            let hesaplananFaiz = Math.round((tamAyFaizTutari + gunlukFaizTutari) * 100) / 100;
 
+            // 6183 S.K. Md. 51/3: Gecikme zammı 1,00 TL'den az olamaz (Damga Vergisi vb. küçük tutarlar için)
+            if (hesaplananFaiz > 0 && hesaplananFaiz < 1) {
+                hesaplananFaiz = 1.00;
+            }
+
+            let toplamOran = tamAyOranToplami + gunlukOranToplami;
             return {
                 faiz: hesaplananFaiz,
                 gun: toplamGecikenGun,
-                oranMetni: "%" + toplamOranYuzde.toFixed(2),
+                oranMetni: "%" + toplamOran.toFixed(4).replace(/0+$/, '').replace(/\.$/, ''),
                 toplam: Math.round((anapara + hesaplananFaiz) * 100) / 100
             };
         }
@@ -7639,7 +7735,8 @@
                         let senkId = "THKSYNC_" + thk.id;
                         let mevcutBorc = yapilandirmaVeritabani[vkn].find(b => b.id === senkId);
 
-                        let borcTuru = (thk.turAd && thk.turAd.toUpperCase().includes("SGK")) ? "SGK Prim Borcu" : "Vergi Borcu";
+                        let ustTur = (thk.turAd || "").toLocaleUpperCase('tr-TR');
+                        let borcTuru = ustTur.includes("SGK") ? "SGK Prim Borcu" : (ustTur.includes("DAMGA") ? "Damga Vergisi (1048)" : (ustTur.includes("TRAFİK") ? "Trafik Para Cezası (9085)" : "Vergi Borcu")); 
                         let aciklamaMetni = `${donem} ${thk.turAd || 'Vergi'}` + (thk.fisNo ? ` (Fiş: ${thk.fisNo})` : "");
 
                         if (!mevcutBorc) {
@@ -7803,7 +7900,7 @@
                 kutu.style.color = "#166534";
                 kutu.innerHTML = `<i class="fas fa-check-circle"></i> Vadesinde veya vadesinden önce ödendi.<br>Gecikme Zammı: <b>0,00 ₺</b> | Toplam Ödenen: <b>${formatMoney(aktifOdemeHedef.tutar)} ₺</b>`;
             } else {
-                let hesap = gibGecikmeZammiHesapla(aktifOdemeHedef.tutar, aktifOdemeHedef.vade, seciliTarih);
+                let hesap = gibGecikmeZammiHesapla(aktifOdemeHedef.tutar, aktifOdemeHedef.vade, seciliTarih, aktifOdemeHedef.baslik || "");
                 kutu.style.background = "#fef2f2";
                 kutu.style.borderColor = "#fecaca";
                 kutu.style.color = "#991b1b";
@@ -7818,7 +7915,7 @@
 
             let odenenFaiz = 0;
             if (!vadesindeMi && aktifOdemeHedef.vade && odemeTarihi > aktifOdemeHedef.vade) {
-                odenenFaiz = gibGecikmeZammiHesapla(aktifOdemeHedef.tutar, aktifOdemeHedef.vade, odemeTarihi).faiz;
+                odenenFaiz = gibGecikmeZammiHesapla(aktifOdemeHedef.tutar, aktifOdemeHedef.vade, odemeTarihi, aktifOdemeHedef.baslik || "").faiz;
             }
 
             let { vkn, donem, thkId, borcId, tIndex } = aktifOdemeHedef;
@@ -7935,7 +8032,7 @@
                     let tutarNum = parseFloat(item.tutar || 0);
                     genelTahakkukToplami += tutarNum;
 
-                    let canliFaizHesap = !item.odendi ? gibGecikmeZammiHesapla(tutarNum, item.vade) : { faiz: item.odenenFaiz || 0, gun: 0, toplam: tutarNum + (item.odenenFaiz || 0) };
+                    let canliFaizHesap = !item.odendi ? gibGecikmeZammiHesapla(tutarNum, item.vade, null, item.turAd || "") : { faiz: item.odenenFaiz || 0, gun: 0, toplam: tutarNum + (item.odenenFaiz || 0) };
                     if (!item.odendi) {
                         toplamKalanAnapara += tutarNum;
                         toplamIslenenFaiz += canliFaizHesap.faiz;
@@ -8112,7 +8209,7 @@
                     borc.taksitler.forEach((t, tIndex) => {
                         let isGecikmis = !t.odendi && t.vade && (t.vade < bugunStr);
                         let faizBilgi = isGecikmis
-                            ? gibGecikmeZammiHesapla(t.tutar, t.vade)
+                            ? gibGecikmeZammiHesapla(t.tutar, t.vade, null, (borc.tur || "") + " " + (borc.aciklama || ""))
                             : { faiz: t.odenenFaiz || 0, gun: 0, oranMetni: "%0", toplam: t.tutar + (t.odenenFaiz || 0) };
 
                         if (!t.odendi) {
@@ -8322,7 +8419,7 @@
                         if (!t.odendi) {
                             kalanAnapara += t.tutar;
                             if (t.vade < bugunStr) {
-                                islenenFaiz += gibGecikmeZammiHesapla(t.tutar, t.vade).faiz;
+                                islenenFaiz += gibGecikmeZammiHesapla(t.tutar, t.vade, null, (borc.tur || "") + " " + (borc.aciklama || "")).faiz;
                             }
                         }
                     });
